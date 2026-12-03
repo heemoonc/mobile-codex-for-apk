@@ -4,6 +4,8 @@
 
 # Mobile Codex for APK
 
+**앱을 만드는 앱**
+
 **Android에서 대화하고, 코드를 수정하고, APK를 만드는 개발 작업 공간**<br>
 **An Android workspace for AI-assisted coding and APK development**
 

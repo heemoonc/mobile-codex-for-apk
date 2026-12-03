@@ -4,6 +4,8 @@
 
 # Mobile Codex for APK
 
+**An app that builds apps · 앱을 만드는 앱**
+
 **An Android workspace for AI-assisted coding and APK development**
 
 [![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](#requirements)
