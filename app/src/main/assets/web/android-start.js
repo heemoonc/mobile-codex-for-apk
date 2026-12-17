@@ -16,6 +16,7 @@ function controls(){
  $('ag-files').querySelectorAll('input').forEach(e=>e.disabled=stop||e.dataset.selectable!=='true');
  for(const id of ['ad-folder','ad-zip','ad-github'])$(id).disabled=stop;
  $('ad-create').disabled=busy||!(api.canCreate?api.canCreate():!stop);
+ if($('ad-register'))$('ad-register').disabled=busy||!api.getState().threadId||api.getState().permissions==='read-only';
  for(const id of ['ad-workflow','ad-build','ad-git'])$(id).disabled=stop||!workspace();
  $('ad-current').textContent=context()?tr('현재 프로젝트')+': '+(api.getState().workspace?.name||context()):tr('먼저 새 프로젝트를 만들거나 기존 소스를 가져오십시오.');
 }
@@ -29,6 +30,7 @@ async function refresh(){if(!workspace()){snapshot=null;$('ag-status').textConte
 async function openGit(nextMode='repository'){invalidate();mode=nextMode;api.close('android-start-dialog');$('ag-clone-form').hidden=mode!=='clone';$('ag-repository').hidden=mode==='clone';$('ag-title').textContent=tr(mode==='clone'?'GitHub에서 가져오기':'변경 저장 · GitHub 업로드');$('ag-status').textContent='';api.show('android-git-dialog');controls();if(mode==='repository')await refresh();}
 function open(){invalidate();api.close('tool-menu-dialog');api.show('android-start-dialog');}
 function init(value){api=value;scope=context();
+ $('ag-diagnose')?.addEventListener('click',async()=>{try{const d=await api.call('project.git.diagnose',{workspaceKey:context()});$('ag-status').textContent=tr('이 화면: Android 번들 Git')+'\n'+tr(d.linuxEnabled?'Linux 활성화됨':'Linux 비활성화됨')+'\n'+tr(d.helperConfigured?'GitHub 인증 도우미 연결 설정됨':'GitHub 계정 연결이 필요합니다.')+'\n'+tr('실제 인증은 GitHub 계정 연결의 연결 확인으로 검증하십시오.');}catch(e){$('ag-status').textContent=e.message||String(e);}});
  for(const id of ['welcome-android-start','show-android-start'])$(id).addEventListener('click',open);
  for(const [id,route]of [['ad-create','create'],['ad-folder','folder'],['ad-zip','zip'],['ad-setup','setup'],['ad-workflow','workflow'],['ad-build','build']])$(id).addEventListener('click',async()=>{if($(id).disabled)return;api.close('android-start-dialog');try{await api[route]();}catch(e){api.toast(e.message||String(e));}});
  $('ad-github').addEventListener('click',()=>{if(!blocked())openGit('clone');});$('ad-git').addEventListener('click',()=>{if(!blocked())openGit();});

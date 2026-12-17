@@ -28,7 +28,9 @@ public final class SourceBackup {
     public static String hash(Path path)throws IOException {try(InputStream in=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)){return copy(in,DISCARD,DEFAULT.zipBytes(),-1);}}
     private static boolean excluded(Path root,Path entry,boolean directory) {
         String name=entry.getFileName().toString();
-        if(Set.of(".git",".gradle",".kotlin","node_modules").contains(name))return true;
+        if(Set.of(".git",".gradle",".kotlin","node_modules",".codex",".ssh",".aws","account-profiles").contains(name))return true;
+        String lower=name.toLowerCase(java.util.Locale.ROOT);
+        if(lower.equals(".env")||lower.startsWith(".env.")||Set.of("auth.json","credentials.json",".git-credentials",".npmrc",".pypirc","keystore.properties","signing.properties").contains(lower)||lower.endsWith(".jks")||lower.endsWith(".keystore")||lower.endsWith(".pem")||lower.endsWith(".p12")||lower.endsWith(".pfx")||lower.endsWith(".key"))return true;
         if(entry.getParent().equals(root)&&name.equals("local.properties"))return true;
         return directory&&name.equals("build")&&(entry.getParent().equals(root)||Files.isRegularFile(entry.getParent().resolve("build.gradle"),LinkOption.NOFOLLOW_LINKS)||Files.isRegularFile(entry.getParent().resolve("build.gradle.kts"),LinkOption.NOFOLLOW_LINKS));
     }

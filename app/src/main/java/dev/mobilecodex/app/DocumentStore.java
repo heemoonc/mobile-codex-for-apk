@@ -139,6 +139,34 @@ public final class DocumentStore {
         catch(Exception error){throw new IOException(t("프로젝트 폴더는 생성됐지만 목록에 연결하지 못했습니다. 남은 폴더: ")+generated,error);}
         projects=staged;if(selectCreated){tree=null;label=name;return workspace();}return obj("key",createdKey,"name",name,"selected",false,"available",true);
     }
+    /** Bind an existing app-private source folder without moving it or changing selection. */
+    public synchronized JSONObject registerWorkspaceProject(String name,String path)throws Exception {
+        name=name==null?"":name.trim();
+        if(name.isEmpty()||name.length()>80||name.chars().anyMatch(c->c<32||c==127))throw new IOException(t("프로젝트 이름을 1~80자로 입력하십시오."));
+        File base=directDirectory();if(base==null)throw new IOException(t("직접 접근 가능한 앱 내부 폴더에서 등록하십시오."));
+        File folder=base;
+        for(String part:WorkspacePath.segments(path)){folder=new File(folder,part);if(Files.isSymbolicLink(folder.toPath()))throw new IOException(t("프로젝트는 링크일 수 없습니다."));}
+        folder=folder.getCanonicalFile();File files=context.getFilesDir().getCanonicalFile();
+        if(!folder.isDirectory()||!(folder.getPath().startsWith(new File(files,"workspace").getPath()+File.separator)||folder.getPath().startsWith(new File(files,"android-projects").getPath()+File.separator)))throw new IOException(t("현재 앱 내부의 프로젝트 하위 폴더를 지정하십시오."));
+        if(!folder.toPath().startsWith(base.getCanonicalFile().toPath()))throw new IOException(t("프로젝트 경로가 작업 폴더를 벗어났습니다."));
+        for(int i=0;i<projects().length();i++){String key=projects().getJSONObject(i).getString("key");ProjectRegistry.Project project=projects.get(key);boolean same=false;try{same=internal(project)&&internalRoot(project).equals(folder);}catch(IOException ignored){}if(same)return obj("key",key,"name",project.name,"registered",true,"path",folder.getAbsolutePath(),"created",false);}
+        JSONObject mapping=new JSONObject(context.getSharedPreferences("projects",0).getString("local-folders-v1","{}"));String id=UUID.randomUUID().toString(),previous=projects.selectedKey();
+        ProjectRegistry staged=ProjectRegistry.fromJson(projects.toJson());String key=staged.put("mobilecodex-local:"+id,name,null).key;staged.select(previous);
+        mapping.put(id,files.toPath().relativize(folder.toPath()).toString());
+        if(!context.getSharedPreferences("projects",0).edit().putString("registry",staged.toJson()).putString("local-folders-v1",mapping.toString()).commit())throw new IOException(t("프로젝트 목록을 저장하지 못했습니다."));
+        projects=staged;return obj("key",key,"name",name,"registered",true,"created",true,"path",folder.getAbsolutePath());
+    }
+    private File registeredLocalRoot(ProjectRegistry.Project project)throws IOException {
+        try {
+            String id=project.uri.substring("mobilecodex-local:".length());if(!id.matches("[a-f0-9-]{36}"))throw new IOException("Invalid binding");
+            String relative=new JSONObject(context.getSharedPreferences("projects",0).getString("local-folders-v1","{}")).getString(id);
+            File files=context.getFilesDir().getCanonicalFile(),folder=files;
+            for(String part:WorkspacePath.segments(relative)){folder=new File(folder,part);if(Files.isSymbolicLink(folder.toPath()))throw new IOException("Linked project path");}
+            folder=folder.getCanonicalFile();
+            if(!folder.isDirectory()||!(folder.getPath().startsWith(new File(files,"workspace").getPath()+File.separator)||folder.getPath().startsWith(new File(files,"android-projects").getPath()+File.separator)))throw new IOException("Unavailable project binding");
+            return folder;
+        }catch(Exception error){throw new IOException(t("등록된 프로젝트 폴더를 찾지 못했습니다. 소스는 변경하지 않았습니다."),error);}
+    }
     interface GitClone { void run(java.nio.file.Path target)throws Exception; }
     public synchronized JSONObject cloneGitProject(String name,String folder,GitClone clone)throws Exception {
         name=name==null?"":name.trim();if(name.isEmpty()||name.length()>80||name.chars().anyMatch(c->c<32||c==127))throw new IOException(t("프로젝트 이름을 1~80자로 입력하십시오."));
@@ -339,13 +367,14 @@ public final class DocumentStore {
         if (tree == null) throw new IOException(t("먼저 작업 폴더를 선택해 주세요."));
     }
 
-    private static boolean internal(ProjectRegistry.Project project){return project!=null&&project.uri.startsWith("mobilecodex-internal:");}
+    private static boolean internal(ProjectRegistry.Project project){return project!=null&&(project.uri.startsWith("mobilecodex-internal:")||project.uri.startsWith("mobilecodex-local:"));}
     private boolean localSelected() { return projects.selected() == null || internal(projects.selected()); }
     private JSONObject internalFolders()throws IOException {
         try{return new JSONObject(context.getSharedPreferences("projects",0).getString("internal-folders-v1","{}"));}
         catch(Exception error){throw new IOException(t("내부 프로젝트 연결 정보를 읽지 못했습니다. 기존 폴더는 변경하지 않았습니다."),error);}
     }
     private File internalRoot(ProjectRegistry.Project project)throws IOException {
+        if(project.uri.startsWith("mobilecodex-local:"))return registeredLocalRoot(project);
         String id=project.uri.substring("mobilecodex-internal:".length());
         if(!id.matches("[a-f0-9-]{36}"))throw new IOException(t("내부 프로젝트 연결이 올바르지 않습니다."));
         String folder=internalFolders().optString(id,"");

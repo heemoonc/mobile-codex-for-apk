@@ -1084,3 +1084,10 @@ select:active { box-shadow:inset 0 0 0 2px var(--focus); }
 html[data-theme=dark] #github-account-dialog [data-setup-state="pending"] { color:#ff9d95; }
 html[data-theme=dark] #github-account-dialog [data-setup-state="complete"] { color:#7fdcb9; }
 html[data-theme=dark] #github-account-dialog [data-setup-state="running"] { color:#91baff; }
+
+.development-status { margin:12px 0; padding:16px; border:1px solid var(--border); border-radius:20px; }
+.development-steps { display:flex; flex-wrap:wrap; gap:10px 20px; margin:12px 0; font-size:13px; }
+.development-steps [data-state="pending"] { color:#d05a50; }
+.development-steps [data-state="complete"] { color:#24865f; }
+[data-theme="dark"] .development-steps [data-state="pending"] { color:#ff9a90; }
+[data-theme="dark"] .development-steps [data-state="complete"] { color:#7dd8b1; }

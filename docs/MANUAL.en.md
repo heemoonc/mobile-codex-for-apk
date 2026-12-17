@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [한국어 매뉴얼](MANUAL.ko.md) · [Latest APK](https://github.com/heemoonc/mobile-codex-for-apk/releases/latest)
 
-This guide describes **0.3.9-apk-dev57**. Creating projects, preparing tools and building do not require ChatGPT or GitHub. AI conversations require an eligible account and internet access. Korean labels below match the installed UI; translated labels depend on language settings.
+This guide describes **0.3.9-apk-dev59**. Creating projects, preparing tools and building do not require ChatGPT or GitHub. AI conversations require an eligible account and internet access. Korean labels below match the installed UI; translated labels depend on language settings.
 
 ## 1. Install and update
 
@@ -35,6 +35,8 @@ Tool downloads are about 310 MiB and require at least 1500 MiB free space. Linux
 
 Defaults: JDK `/opt/android/jdk`, SDK `/opt/android/sdk`, aapt2 `/opt/android/bin/aapt2`. Existing custom project paths are not changed. Watch the spinner, status and execution log; stop if needed. Work may continue after closing a dialog, but restarting the app does not automatically resume it.
 
+For direct Gradle build, Lint or test commands, pass `-Pandroid.aapt2FromMavenOverride=/opt/android/bin/aapt2`. First verify execution with `/opt/android/bin/aapt2 version`; use the verified ARM64 executable at your custom path if configured. The app build button already passes this option; a raw `gradlew` command does not. PC x86-64 AAPT2 binaries from the SDK/Maven cannot run directly on this ARM64 device. Installing Linux does not change the CPU architecture. No project-source or global Gradle configuration change is needed.
+
 ## 3. Prepare a project
 
 Open **Android development start** from Home or Tools.
@@ -43,7 +45,7 @@ Open **Android development start** from Home or Tools.
 |---|---|
 | New Android project | Choose name, package, folder and Java/Kotlin/Compose template. |
 | Import from folder | Grant Android folder access, then copy into internal storage. The source is preserved; `.git` history is excluded. |
-| Import source backup ZIP | Restore a source backup made by this app. Extract ordinary ZIPs to a folder before importing. |
+| Import source backup ZIP | Restore a source backup made by this app. Ordinary source ZIPs are also supported. |
 | Import from GitHub | Enter `https://github.com/OWNER/REPOSITORY`, project name and folder. Public repositories can be cloned without authentication. |
 
 New projects and imported copies live in app-private `android-projects`. Linux sees the same selected project files at `/workspace`; this is not a second source copy. The original **Choose working folder** feature remains available for Android-granted folders. Shared storage can restrict executables and symlinks, so prefer internal projects for Android builds.
@@ -127,3 +129,13 @@ Linux Git is included in **1. Prepare Linux and Git**. The explicit setup action
 Start **Tools → Connect GitHub account** to prepare the official GitHub CLI in Linux. Copy the code, select **Authorize on GitHub**, authorize in your browser, and return to the app. Linux Git and app Git use this connection through the CLI credential helper; Linux must stay enabled for app Git authentication. If no system credential store is available, GitHub CLI may store credentials in its plain-text configuration file in app-private Linux. Signing in does not upload anything.
 
 You can add a new Android project while another conversation is working. The current workspace and conversation remain selected; the new project is added to the list. APK export suggests Downloads and a `ProjectName-build12.apk` filename. Complete the save in the Android document picker.
+
+## New workflow
+
+At launch the app checks release metadata and asks before downloading an update. Installation requires Android confirmation. Later suppresses that release; manual checking remains available. Disable startup checks in Updates settings.
+
+New conversations expose project registration and verified APK export tools. Older conversations can use Android development start → Link current conversation to project. Registration preserves existing files and Git history. The linked conversation opens after a successful current turn without automatically starting another AI turn.
+
+The completion card distinguishes source availability, project registration, current conversation linkage and verified APK delivery. Export reads the saved file back to verify size and SHA-256; installation and device execution are separate checks.
+
+Ordinary source ZIPs and app backup ZIPs are supported. Limits: 100 MiB archive, 200 MiB extracted, 50 MiB per file, 10,000 entries. Known credential files and signing-key extensions are excluded; embedded secrets still require review. Archives exclude Git history and are not full environment backups. Git diagnostics show configuration, not verified account authentication.

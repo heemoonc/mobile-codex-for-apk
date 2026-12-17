@@ -1,0 +1,13 @@
+package dev.mobilecodex.app;
+import dev.mobilecodex.app.core.*;
+import java.nio.file.*;import java.util.zip.*;import org.junit.Test;import static org.junit.Assert.*;
+public class SourceArchiveTest {
+ private static void writeUtf(java.nio.file.Path p,String s)throws java.io.IOException{java.nio.file.Files.write(p,s.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+ private static String readUtf(java.nio.file.Path p)throws java.io.IOException{return new String(java.nio.file.Files.readAllBytes(p),java.nio.charset.StandardCharsets.UTF_8);}
+
+ private Path zip(String... names)throws Exception{Path p=Files.createTempFile("source", ".zip");try(var z=new ZipOutputStream(Files.newOutputStream(p))){for(String n:names){z.putNextEntry(new ZipEntry(n));z.write("source".getBytes());z.closeEntry();}}return p;}
+ @Test public void sourceBackupExcludesCredentialsAndSigningMaterial()throws Exception{Path root=Files.createTempDirectory("private-source");for(String name:new String[]{".env",".env.local","release.jks","key.pem","auth.json"})writeUtf(root.resolve(name),"secret");writeUtf(root.resolve("Main.kt"),"code");Path out=Files.createTempDirectory("backup").resolve("source.zip");SourceBackup.write(root,"App",out,SourceBackup.DEFAULT);Path restored=Files.createTempDirectory("restored");SourceBackup.extract(out,restored,SourceBackup.DEFAULT);assertTrue(Files.exists(restored.resolve("Main.kt")));assertFalse(Files.exists(restored.resolve(".env")));assertFalse(Files.exists(restored.resolve("release.jks")));assertFalse(Files.exists(restored.resolve("key.pem")));assertFalse(Files.exists(restored.resolve("auth.json")));}
+ @Test public void ordinaryZipIsRecognizedAndUnwrappedWithoutExecuting()throws Exception{Path z=zip("repo-main/app/build.gradle","repo-main/README.md");Path converted=Files.createTempDirectory("converted").resolve("source.zip");assertEquals("source-zip",SourceArchive.normalize(z,converted));Path target=Files.createTempDirectory("target");SourceBackup.extract(converted,target,SourceBackup.DEFAULT);assertEquals("source",readUtf(target.resolve("app/build.gradle")));}
+ @Test public void traversalAndDuplicateNormalizedNamesAreRejected()throws Exception{for(String n:new String[]{"../escape","/escape","repo/../../escape","repo/./file","repo\\file"}){Path z=zip(n),out=Files.createTempDirectory("normalized").resolve("source.zip");assertThrows(Exception.class,()->SourceArchive.normalize(z,out));}}
+ @Test public void corruptAppBackupCannotMasqueradeAsOrdinarySource()throws Exception{Path z=zip("backup.json","project/file.txt"),out=Files.createTempDirectory("normalized").resolve("source.zip");assertThrows(Exception.class,()->SourceArchive.normalize(z,out));}
+}

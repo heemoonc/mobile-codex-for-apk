@@ -49,7 +49,7 @@ public final class MainActivity extends Activity implements Engine.Ui {
         String path = uri.getPath();
         if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost()) || path == null
                 || !(path.equals("/index.html") || path.equals("/app.css") || path.equals("/visual-system.css") || path.equals("/spacing.css")
-                || path.equals("/app.js") || path.equals("/dropdown-ui.js") || path.equals("/github-account.js") || path.equals("/android-assistant.js") || path.equals("/android-workflow.js") || path.equals("/android-setup.js") || path.equals("/android-start.js") || path.equals("/ui-core.js") || path.equals("/translations.js") || path.equals("/locale.js") || path.equals("/agents-ui.js") || path.equals("/agents.css") || path.equals("/live.js") || path.equals("/live.css") || path.equals("/reports.js"))) {
+                || path.equals("/app.js") || path.equals("/dropdown-ui.js") || path.equals("/github-account.js") || path.equals("/startup-update.js") || path.equals("/development-status.js") || path.equals("/android-assistant.js") || path.equals("/android-workflow.js") || path.equals("/android-setup.js") || path.equals("/android-start.js") || path.equals("/ui-core.js") || path.equals("/translations.js") || path.equals("/locale.js") || path.equals("/agents-ui.js") || path.equals("/agents.css") || path.equals("/live.js") || path.equals("/live.css") || path.equals("/reports.js"))) {
             return deniedResponse();
         }
         String mime = path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "application/javascript" : "text/html";
@@ -445,12 +445,13 @@ public final class MainActivity extends Activity implements Engine.Ui {
         try { startActivityForResult(pick, PICK_CHARACTERS); }
         catch (Exception e) { pendingPickerId = null; respond(id, null, e); }
     }
+    private String apkExportThread="";
     private void chooseApkFile(String id,JSONObject args){
         String scope=args.optString("workspaceKey",null);
         try{apkExport.reserve(id,scope);}catch(Exception error){respond(id,null,error);return;}
         engine.io.execute(()->{
             try{
-                engine.beginApkCopy();
+                engine.beginApkCopy();apkExportThread=engine.currentConversationId();
                 File copy=engine.prepareBuildApk(args);
                 if(!apkExport.prepared(id,copy.toPath()))return;
                 android.content.pm.PackageInfo metadata=getPackageManager().getPackageArchiveInfo(copy.getAbsolutePath(),0);
@@ -504,7 +505,7 @@ public final class MainActivity extends Activity implements Engine.Ui {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if(request==EXPORT_APK){
-            String id=apkExport.requestId();Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
+            String id=apkExport.requestId(),sourceThread=apkExportThread;apkExportThread="";Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
             engine.io.execute(()->{
                 dev.mobilecodex.app.core.ApkExport.Pending pending=null;
                 try{
@@ -515,7 +516,8 @@ public final class MainActivity extends Activity implements Engine.Ui {
                     if(!"content".equals(uri.getScheme()))throw new java.io.IOException("Invalid document URI");
                     engine.beginApkCopy();long size;
                     try(var output=getContentResolver().openOutputStream(uri,"wt")){size=dev.mobilecodex.app.core.ApkExport.write(pending.file(),output,dev.mobilecodex.app.core.DeveloperBuild.MAX_APK_BYTES);}
-                    respond(id,obj("saved",true,"bytes",size),null);
+                    JSONObject verified=DownloadsApk.verify(this,pending.file().toFile(),uri);
+                    respond(id,engine.recordApkDelivery(sourceThread,pending.scope(),verified),null);
                 }catch(Exception error){respond(id,null,new java.io.IOException(t("APK를 저장하지 못했습니다. 대상에 일부 파일이 남을 수 있습니다. ")+error.getMessage(),error));}
                 finally{if(pending!=null)try{java.nio.file.Files.deleteIfExists(pending.file());}catch(java.io.IOException ignored){}engine.endApkCopy();}
             });

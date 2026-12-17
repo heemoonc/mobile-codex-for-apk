@@ -316,7 +316,7 @@ public final class Engine {
             "pendingProConsultation", pendingConsultation == null ? JSONObject.NULL : uiJsonCopy(pendingConsultation.prepared),
             "consultProAvailable", consultProAvailable(),
             "consultProUnavailableReason", consultProAvailable() ? "" : t(consultMcpError),
-            "turnDiff", active == null ? "" : active.optString("turnDiff"), "messages", snapshotMessages(),
+            "turnDiff", active == null ? "" : active.optString("turnDiff"), "development",active==null?JSONObject.NULL:obj("registered",!active.optString("workspaceKey").isBlank(),"sessionLinked",!active.optString("workspaceKey").isBlank()&&active.optString("workspaceKey").equals(documents.key()),"handoff",active.optJSONObject("projectHandoff"),"apkDelivery",active.optJSONObject("apkDelivery")), "messages", snapshotMessages(),
             "messageHistory", messageHistory(active == null ? null : active.optJSONArray("messages"), snapshotMessageStart()),
             "fastMode", active != null && active.optBoolean("fastMode"),
             "agents", agentsView(), "agentProviders", uiJsonCopy(agentProviders), "agentRun", agentRunView(),
@@ -961,6 +961,9 @@ public final class Engine {
                         if (terminal.busy()) throw new IOException(t("실행 중인 터미널 명령을 먼저 중지해 주세요."));
                         JSONObject result = changes.restore(reviewDirectory(), args.getString("token")); event("files.changed", result); reply.complete(result, null);
                     }
+                    case "project.status" -> { requireScope(args);reply.complete(agentProjectStatus(threadId),null); }
+                    case "project.register" -> { requireScope(args);reply.complete(registerAgentProject(threadId,args),null); }
+                    case "project.apk.export" -> { requireScope(args);reply.complete(exportAgentApk(threadId,args),null); }
                     case "projects.select" -> { documents.selectProject(args.optString("key", "")); clearActive(); publish(); reply.complete(snapshot(), null); }
                     case "projects.remove" -> {
                         String key = args.getString("key");
@@ -1001,6 +1004,7 @@ public final class Engine {
                         JSONObject created=sourceWork(()->documents.cloneGitProject(args.getString("name"),args.getString("folder"),target->gitCommand(target.getParent().toFile(),dev.mobilecodex.app.core.GitProjects.cloneArguments(url,target),180)));
                         clearActive();publish();reply.complete(created,null);
                     }
+                    case "project.git.diagnose" -> { requireScope(args);reply.complete(projectGitDiagnosis(),null); }
                     case "project.git.status" -> { requireScope(args);reply.complete(projectGit().status(),null); }
                     case "project.git.commit" -> {
                         requireScope(args);ensureRuntimeSettingsIdle();
@@ -1144,7 +1148,7 @@ public final class Engine {
         return sourceWork(()->transfers().export(root.toPath(),documents.workspace().optString("name",documents.workspace().optString("label","프로젝트"))));
     }
     JSONObject previewSource(java.io.InputStream input,JSONObject args)throws Exception{
-        requireScope(args);return sourceWork(()->{var preview=transfers().preview(input,documents.key());var value=preview.summary();return obj("token",preview.token(),"name",value.name(),"entries",value.entries(),"bytes",value.bytes(),"workspaceKey",documents.key());});
+        requireScope(args);return sourceWork(()->{var preview=transfers().preview(input,documents.key());var value=preview.summary();return obj("token",preview.token(),"name",value.name(),"entries",value.entries(),"bytes",value.bytes(),"format",preview.format(),"workspaceKey",documents.key());});
     }
     private void ensureRuntimeSettingsIdle() throws IOException {
         ensureEngineIdle();
@@ -2500,6 +2504,11 @@ public final class Engine {
                 GroupRun run = group;
                 if (run != null && target != null && run.local.equals(eventThreadId) && run.codexRunning) codexAnswered(run, target, interrupted || failed);
                 drainAgentConsents();
+                JSONObject handoff=target==null?null:target.optJSONObject("projectHandoff");
+                if(currentThread&&"completed".equals(completionStatus)&&error==null&&handoff!=null&&handoff.optBoolean("ready")&&group==null){
+                    JSONObject next=session(handoff.optString("sessionId"));
+                    if(next!=null&&!next.optBoolean("deletionPending")&&handoff.optString("key").equals(next.optString("workspaceKey"))){handoff.put("ready",false);persist();resume(next.getString("id"));}
+                }
             } else if (method.equals("error")) {
                 JSONObject error = p.optJSONObject("error");
                 error("chat.send", obj("threadId", eventThreadId, "message", error == null ? t("Codex 요청 오류") : error.optString("message", t("Codex 요청 오류"))), new DiagnosticFailure.RpcFailure("", error));
@@ -2574,6 +2583,46 @@ public final class Engine {
         }
         JSONObject m = obj("id", id, "role", "assistant", "text", ""); messages.put(m); return m;
     }
+    String currentConversationId(){return threadId;}
+    JSONObject recordApkDelivery(String sourceId,String key,JSONObject value)throws Exception {
+        value.put("workspaceKey",key);JSONObject owner=session(sourceId);
+        if(owner!=null&&key.equals(owner.optString("workspaceKey"))){
+            JSONArray staged=new JSONArray(sessions.toString());for(int i=0;i<staged.length();i++)if(sourceId.equals(staged.getJSONObject(i).optString("id")))staged.getJSONObject(i).put("apkDelivery",new JSONObject(value.toString()));
+            try{persistSessions(staged);replaceSessions(staged);value.put("historySaved",true);}catch(IOException error){value.put("historySaved",false);}
+        }
+        publish();return value;
+    }
+    private JSONObject projectGitDiagnosis(){boolean enabled=linux.status().optBoolean("enabled"),account=!context.getSharedPreferences("github-account",0).getString("account","").isBlank();return obj("gitEnvironment","android-bundled","linuxEnabled",enabled,"helperConfigured",enabled&&account,"authenticationVerified",false);}
+    private JSONObject agentProjectStatus(String sourceId)throws Exception {
+        JSONObject owner=session(sourceId);File root=documents.directDirectory();boolean registered=!documents.key().isBlank();
+        return obj("workspaceKey",documents.key(),"path",root==null?"":root.getAbsolutePath(),"sourcePrepared",root!=null&&root.isDirectory(),"registered",registered,
+            "sessionLinked",registered&&owner!=null&&owner.optString("workspaceKey").equals(documents.key()),"git",projectGitDiagnosis(),"rulesFilePresent",root!=null&&new File(root,"AGENTS.md").isFile(),
+            "handoff",owner==null?JSONObject.NULL:owner.optJSONObject("projectHandoff"),"apkDelivery",owner==null?JSONObject.NULL:owner.optJSONObject("apkDelivery"));
+    }
+    private JSONObject registerAgentProject(String sourceId,JSONObject args)throws Exception {
+        if(permissionMode.equals("read-only"))throw new IOException(t("읽기 전용 모드에서는 프로젝트를 등록할 수 없습니다."));
+        if(sourceBusy||sourceCopyBusy||apkCopyBusy)throw new IOException(t("프로젝트 파일 작업을 먼저 마쳐 주세요."));
+        JSONObject source=session(sourceId);if(source==null||!source.optString("workspaceKey").equals(documents.key()))throw new IOException(t("등록할 대화의 작업 폴더를 확인하십시오."));
+        String summary=args.optString("summary","").trim();if(summary.isEmpty()||summary.length()>12000)throw new IOException(t("진행 상황과 남은 작업을 12000자 이내로 전달하십시오."));
+        JSONObject registered=documents.registerWorkspaceProject(args.getString("name"),args.getString("path"));String key=registered.getString("key");
+        JSONObject prior=source.optJSONObject("projectHandoff");if(prior!=null&&key.equals(prior.optString("key"))&&session(prior.optString("sessionId"))!=null)return registered.put("sessionId",prior.getString("sessionId")).put("sessionLinked",true);
+        JSONArray staged=new JSONArray(sessions.toString());String id="local-"+UUID.randomUUID();
+        JSONObject linked=obj("id",id,"sessionVersion",2,"codexThreadId","","title",registered.getString("name"),"workspace",registered.getString("name"),"workspaceKey",key,"model",source.optString("model"),
+            "imageHistoryVersion",1,"phoneToolsVersion",1,"messages",array(obj("id",UUID.randomUUID().toString(),"role","assistant","text",t("이전 대화에서 전달된 작업 요약입니다. 프로젝트 경로와 규칙을 확인하고 승인된 작업을 이어가십시오.")+"\n\n"+summary)),"handoffFrom",sourceId);
+        staged.put(linked);JSONObject handoff=obj("key",key,"sessionId",id,"path",registered.getString("path"),"registered",true,"sessionLinked",true,"ready",true);
+        for(int i=0;i<staged.length();i++)if(sourceId.equals(staged.getJSONObject(i).optString("id")))staged.getJSONObject(i).put("projectHandoff",handoff);
+        persistSessions(staged);replaceSessions(staged);publish();return registered.put("sessionId",id).put("sessionLinked",true).put("handoffReady",true);
+    }
+    private JSONObject exportAgentApk(String sourceId,JSONObject args)throws Exception {
+        if(permissionMode.equals("read-only"))throw new IOException(t("읽기 전용 모드에서는 APK를 저장할 수 없습니다."));
+        JSONObject scoped=obj("workspaceKey",documents.key(),"path",args.getString("path"));File copy=prepareBuildApk(scoped);
+        try {
+            var metadata=context.getPackageManager().getPackageArchiveInfo(copy.getAbsolutePath(),0);if(metadata==null||metadata.packageName==null)throw new IOException(t("APK 정보를 읽을 수 없습니다."));
+            JSONObject result=DownloadsApk.save(context,copy,dev.mobilecodex.app.core.ApkExport.fileName(documents.workspace().optString("name","Android-app"),metadata.getLongVersionCode()));
+            result.put("workspaceKey",documents.key()).put("versionCode",metadata.getLongVersionCode()).put("packageName",metadata.packageName);
+            return recordApkDelivery(sourceId,documents.key(),result);
+        }finally{Files.deleteIfExists(copy.toPath());}
+    }
     private void onRequest(Object id, String method, JSONObject p) { onRequest(rpc, id, method, p); }
     private void onRequest(RpcClient connection, Object id, String method, JSONObject p) {
         try {
@@ -2620,6 +2669,9 @@ public final class Engine {
                     });
                 } else {
                     JSONObject result = switch (tool) {
+                        case "mobile_project_status" -> agentProjectStatus(requestThreadId);
+                        case "mobile_project_register" -> registerAgentProject(requestThreadId,args);
+                        case "mobile_apk_export" -> exportAgentApk(requestThreadId,args);
                         case "mobile_list" -> documents.list(args.optString("path", ""));
                         case "mobile_search" -> documents.search(args.getString("query"));
                         case "mobile_read" -> documents.read(args.getString("path"));
@@ -2791,7 +2843,7 @@ public final class Engine {
             "inputSchema",obj("type","object","properties",obj("command",obj("type","string","maxLength",8000)),"required",array("command"),"additionalProperties",false)));
         for(int i=0;i<all.length();i++){
             JSONObject tool=all.getJSONObject(i);String name=tool.optString("name");
-            if(name.equals("mobile_consult_pro"))continue;
+            if(name.equals("mobile_consult_pro")||ToolCatalog.PROJECT.contains(name))continue;
             if(mode.equals("read")&&!ToolCatalog.READ.contains(name)&&!Set.of("mobile_phone_status","mobile_phone_apps","mobile_phone_screen").contains(name))continue;
             out.put(mcp?obj("name",name,"description",tool.optString("description"),"inputSchema",tool.getJSONObject("inputSchema")):tool);
         }

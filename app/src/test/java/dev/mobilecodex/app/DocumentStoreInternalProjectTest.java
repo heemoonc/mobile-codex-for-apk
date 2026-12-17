@@ -4,9 +4,19 @@ import static org.junit.Assert.*;import static dev.mobilecodex.app.core.Json.*;
 @org.robolectric.annotation.ConscryptMode(org.robolectric.annotation.ConscryptMode.Mode.OFF)
 @RunWith(RobolectricTestRunner.class) @Config(sdk=29,application=Application.class)
 public class DocumentStoreInternalProjectTest {
+ private static void writeUtf(java.nio.file.Path p,String s)throws java.io.IOException{java.nio.file.Files.write(p,s.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+ private static String readUtf(java.nio.file.Path p)throws java.io.IOException{return new String(java.nio.file.Files.readAllBytes(p),java.nio.charset.StandardCharsets.UTF_8);}
+
  Context context;String folder="internal-test-"+java.util.UUID.randomUUID();
  @Before public void setup(){context=RuntimeEnvironment.getApplication();context.getSharedPreferences("projects",0).edit().clear().commit();context.getSharedPreferences("workspace",0).edit().clear().commit();}
  @After public void cleanup()throws Exception{Path p=new File(context.getFilesDir(),"android-projects/"+folder).toPath();if(Files.exists(p))try(var paths=Files.walk(p)){for(Path f:paths.sorted(java.util.Comparator.reverseOrder()).toList())Files.deleteIfExists(f);}}
+ @Test public void registerExistingFolderPreservesFilesSelectionAndPersists()throws Exception{
+  DocumentStore store=new DocumentStore(context);store.selectProject("");Path root=store.directDirectory().toPath();Path source=Files.createDirectories(root.resolve(folder));writeUtf(source.resolve("AGENTS.md"),"project rules");Files.createDirectories(source.resolve(".git"));writeUtf(source.resolve(".git/config"),"history stays");
+  JSONObject value=store.registerWorkspaceProject("내 앱",folder);String registered=value.getString("key");assertEquals("",store.key());assertTrue(value.getBoolean("registered"));assertEquals(registered,store.registerWorkspaceProject("내 앱",folder).getString("key"));store.selectProject(registered);assertEquals(source.toFile().getCanonicalFile(),store.directDirectory());assertEquals("project rules",store.read("AGENTS.md").getString("content"));assertEquals(source.toFile().getCanonicalFile(),new DocumentStore(context).directDirectory());assertTrue(Files.exists(source.resolve(".git/config")));assertFalse(store.exportProject(registered).toString().contains(source.toString()));
+ }
+ @Test public void registrationRejectsEscapesLinksAndMissingFolders()throws Exception{
+  DocumentStore store=new DocumentStore(context);store.selectProject("");Path root=store.directDirectory().toPath();assertThrows(Exception.class,()->store.registerWorkspaceProject("앱","../outside"));assertThrows(Exception.class,()->store.registerWorkspaceProject("앱","missing"));Path outside=Files.createTempDirectory("outside-project");Path link=root.resolve(folder);Files.createSymbolicLink(link,outside);assertThrows(Exception.class,()->store.registerWorkspaceProject("앱",folder));assertEquals("",store.key());
+ }
  @Test public void addingUnselectedProjectPreservesCurrentWorkspaceAndPersistsBoth()throws Exception{
   DocumentStore store=new DocumentStore(context);String previous=store.key();File cwd=store.directDirectory();
   var created=store.createAndroidProject("추가 앱","com.example.extra",folder,"java",name->context.getAssets().open("android-sample/"+name),null,false);

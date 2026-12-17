@@ -6,7 +6,7 @@ import java.util.UUID;
 /** Native-owned one-shot source previews. No browser-supplied filesystem paths. */
 public final class SourceTransfers {
  public record Export(Path file,SourceBackup.Preview preview) {}
- public record Preview(String token,SourceBackup.Preview summary) {}
+ public record Preview(String token,SourceBackup.Preview summary,String format) {}
  private record Pending(String token,String scope,Path file,String hash) {}
  private final Path cache;private Pending pending;
  public SourceTransfers(Path cache)throws IOException{this.cache=cache;Files.createDirectories(cache);try(var files=Files.newDirectoryStream(cache)){for(Path file:files){String name=file.getFileName().toString();if(name.matches("(?:export|import)-[a-f0-9-]{36}\\.zip")&&!Files.isDirectory(file,LinkOption.NOFOLLOW_LINKS))Files.deleteIfExists(file);}}}
@@ -21,7 +21,8 @@ public final class SourceTransfers {
   cancel();Path file=cache.resolve("import-"+UUID.randomUUID()+".zip");boolean keep=false;
   try{
    try(OutputStream out=Files.newOutputStream(file,StandardOpenOption.CREATE_NEW)){byte[] b=new byte[65536];long count=0;int n;while((n=in.read(b))!=-1){count+=n;if(count>SourceBackup.DEFAULT.zipBytes())throw new IOException("ZIP 크기 상한을 초과했습니다.");out.write(b,0,n);}}
-   var summary=SourceBackup.inspect(file,SourceBackup.DEFAULT);String token=UUID.randomUUID().toString();pending=new Pending(token,scope,file,summary.sha256());keep=true;return new Preview(token,summary);
+   Path normalized=cache.resolve("import-"+UUID.randomUUID()+".zip");String format;try{format=SourceArchive.normalize(file,normalized);Files.move(normalized,file,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(normalized);}
+   var summary=SourceBackup.inspect(file,SourceBackup.DEFAULT);String token=UUID.randomUUID().toString();pending=new Pending(token,scope,file,summary.sha256());keep=true;return new Preview(token,summary,format);
   }finally{if(!keep)Files.deleteIfExists(file);}
  }
  @FunctionalInterface public interface Check {void run()throws Exception;}

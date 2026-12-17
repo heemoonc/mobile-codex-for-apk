@@ -661,6 +661,7 @@
   }
   function drawUpdates(value) {
     if (!value || (Number.isFinite(value.revision) && value.revision < (updateState.revision || 0))) return;
+    window.StartupUpdateUI?.consider(value);
     updateState = value;
     const busy = !!value.busy || updateRequestPending, release = value.candidate;
     if (value.versionName) { $('update-current').textContent = t('현재 ') + value.versionName + t(' · 빌드 ') + value.versionCode; $('app-version').textContent = value.versionName; }
@@ -1349,7 +1350,7 @@
       if(value.cancelled)return;
       if(buildKey()!==key||value.workspaceKey!==key){await call('source.cancel');return;}
       sourcePreview=value;$('source-restore-name').value=value.name;$('source-restore-folder').value='restored-'+Date.now();
-      $('source-restore-summary').textContent=t('검증한 ZIP: ')+value.entries+t('개 항목 · ')+value.bytes+' bytes';$('source-restore-error').textContent='';
+      $('source-restore-summary').textContent=t(value.format==='source-zip'?'일반 소스 ZIP: ':'앱 소스 백업: ')+value.entries+t('개 항목 · ')+value.bytes+' bytes';$('source-restore-error').textContent='';
       $('source-restore-apply').disabled=state.permissions==='read-only';show('source-restore-dialog');
     }finally{sourcePending=false;}
   }
@@ -1529,6 +1530,7 @@
     const changedFileContext = fileWorkspaceScope(state) !== fileWorkspaceScope(next);
     if (changedFileContext) { if(sourcePreview){sourcePreview=null;close('source-restore-dialog');call('source.cancel').catch(()=>{});} resetFileContext(); resetBuildContext(); }
     setDraftScope(next); state = historySnapshot(next, changedThread);
+    window.DevelopmentStatusUI?.render(state);
     window.AndroidAssistantUI?.invalidate();
     window.AndroidWorkflowUI?.invalidate();
     window.AndroidStartUI?.invalidate();
@@ -2880,11 +2882,29 @@
     workflow:()=>$('show-workflow').click(),
     build:async()=>{show('build-dialog');sidebar(false);await loadBuild();}
   });
+  window.DevelopmentStatusUI?.init({t,open:async id=>{try{render(await call('chat.resume',{id}));}catch(e){toast(e.message);}}});
+  on('ad-register',async()=>{
+    if(!state.threadId)throw Error(t('대화를 시작한 뒤 프로젝트에 연결하십시오.'));
+    close('android-start-dialog');const expectedThread=state.threadId,expectedKey=buildKey();
+    const path=await input(t('프로젝트 폴더'),t('현재 작업 폴더 안의 프로젝트 상대 경로를 입력하십시오.'),state.workspace?.selected?'':undefined);if(path===null)return;
+    const name=await input(t('프로젝트 이름'),t('프로젝트 표시 이름을 입력하십시오.'),state.workspace?.name||'');if(!name?.trim())return;
+    if(state.threadId!==expectedThread||buildKey()!==expectedKey)throw Error(t('프로젝트가 바뀌었습니다.'));
+    const summary=(state.messages||[]).slice(-12).map(m=>(m.role||'')+': '+(m.text||'')).join('\n\n').slice(-12000)||t('프로젝트 경로와 규칙을 확인하고 작업을 이어가십시오.');
+    const result=await call('project.register',{workspaceKey:expectedKey,path:path.trim(),name:name.trim(),summary});
+    if(state.threadId===expectedThread&&!state.busy)render(await call('chat.resume',{id:result.sessionId}));
+    toast(t('프로젝트 등록과 대화 연결을 완료했습니다.'));
+  });
   window.GitHubAccountUI?.init({call,getState:()=>({...state,terminal:terminalState}),isBusy:projectWorkBusy,show,close,t,toast,openSetup:()=>window.AndroidSetupUI?.open()});
   window.AndroidSetupUI?.init({call,getState:()=>({...state,terminal:terminalState}),show,close,t,renderTerminal});
   window.AndroidWorkflowUI?.init({call,getState:()=>({...state,terminal:terminalState,androidAccountScope:accountScope(state.account)}),show,close,t,toast,renderTerminal});
   window.AndroidAssistantUI?.init({call, getState:()=>({...state,terminal:terminalState,androidAccountScope:accountScope(state.account)}), show, close, t, toast, openTerminal:terminal=>{close('android-assistant-dialog');close('build-dialog');show('terminal-dialog');renderTerminal(terminal);}});
   $('usage-limits').after(resetCreditPanel);
+  window.StartupUpdateUI?.init({call,t,show,close,error:toast,canPrompt:()=>document.visibilityState!=='hidden'&&!state.busy&&!state.proBusy&&!sending&&!voiceActive&&!voiceStarting&&!$('prompt').value.trim()&&!document.querySelector('dialog[open]'),accept:async offered=>{
+    const current=await call('updates.state');drawUpdates(current);
+    if(!current.available||current.repository!==offered.repository||current.candidate?.sha256!==offered.candidate?.sha256)throw Error(t('업데이트 정보가 바뀌었습니다. 다시 확인해 주세요.'));
+    selectSettingsTab('updates');show('settings-dialog');sidebar(false);
+    if(!current.ready)await updateAction('download');
+  }});
   viewportChanged();
-  call('state').then(async initial => { render(initial); loadCharacterPacks(); recoverVoiceInput(); loadUpdates(); try { acceptPickedAttachments(await call('attachments.recover'), ''); } catch {} }).catch(e => toast(e.message));
+  call('state').then(async initial => { render(initial); loadCharacterPacks(); recoverVoiceInput(); loadUpdates(); window.StartupUpdateUI?.start(); try { acceptPickedAttachments(await call('attachments.recover'), ''); } catch {} }).catch(e => toast(e.message));
 })();

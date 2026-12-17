@@ -31,6 +31,16 @@ public class EngineAndroidAssistantTest {
   engine.handle(action,args,(value,error)->{if(error!=null)result.completeExceptionally(error);else result.complete(value);});
   return result.get(20,TimeUnit.SECONDS);
  }
+ @Test public void registrationCreatesScopedHandoffWithoutSwitchingRunningChat()throws Exception {
+  request("chat.new",obj("workspaceKey",""));Path root=engine.documents.directDirectory().toPath();String folder="handoff-"+java.util.UUID.randomUUID();Files.createDirectories(root.resolve(folder));
+  JSONObject original=obj("id","source-local","title","원래 대화","workspaceKey","","workspace","","messages",new JSONArray());
+  for(String n:new String[]{"active","threadId","sessions"}){var f=Engine.class.getDeclaredField(n);f.setAccessible(true);f.set(engine,n.equals("active")?original:n.equals("threadId")?"source-local":new JSONArray().put(original));}
+  JSONObject result=request("project.register",obj("workspaceKey","","path",folder,"name","연결 앱","summary","진행 상황과 남은 작업"));
+  assertTrue(result.getBoolean("registered"));assertTrue(result.getBoolean("sessionLinked"));assertEquals("source-local",request("state",obj()).getString("threadId"));assertEquals("",request("state",obj()).getJSONObject("workspace").getString("key"));
+  assertEquals(result.getString("sessionId"),request("project.register",obj("workspaceKey","","path",folder,"name","연결 앱","summary","진행 상황과 남은 작업")).getString("sessionId"));
+  request("chat.resume",obj("id",result.getString("sessionId")));assertEquals(result.getString("key"),request("state",obj()).getJSONObject("workspace").getString("key"));
+  request("permissions.set",obj("mode","read-only"));assertThrows(ExecutionException.class,()->request("project.register",obj("workspaceKey",result.getString("key"),"path","","name","다른 앱","summary","remaining")));
+ }
  @Test public void creatingProjectDuringWorkPreservesActiveStateAndWorkspace() throws Exception {
   var field=Engine.class.getDeclaredField("busy");field.setAccessible(true);field.setBoolean(engine,true);
   String folder="parallel-"+java.util.UUID.randomUUID();

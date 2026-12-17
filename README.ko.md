@@ -21,9 +21,9 @@
 
 ---
 
-## 시작 안내 · dev57
+## 시작 안내 · dev59
 
-[**사용 매뉴얼**](docs/MANUAL.ko.md) · [English manual](docs/MANUAL.en.md) · [현재 릴리스: 0.3.9-apk-dev57](https://github.com/heemoonc/mobile-codex-for-apk/releases/tag/v0.3.9-apk-dev57)
+[**사용 매뉴얼**](docs/MANUAL.ko.md) · [English manual](docs/MANUAL.en.md) · [현재 릴리스: 0.3.9-apk-dev59](https://github.com/heemoonc/mobile-codex-for-apk/releases/tag/v0.3.9-apk-dev59)
 
 **안드로이드 기기 하나로 도구 준비 → 프로젝트 생성·가져오기 → 구현 → 검증 → APK 저장·설치 → 선택적으로 GitHub 저장까지 진행합니다.**
 
@@ -37,7 +37,7 @@
 
 Android 개발 시작에서 생성·가져온 프로젝트는 앱 내부에 저장되고 Linux에서 같은 파일을 `/workspace`로 연결해 빌드합니다. 기존 작업 폴더 선택도 유지합니다. **프로젝트 생성·환경 준비·빌드에는 ChatGPT와 GitHub 연결이 필요하지 않습니다.** AI 개발 대화는 ChatGPT 로그인, 비공개 복제·업로드는 GitHub 인증이 필요합니다. **도구 → GitHub 계정 연결**에서 GitHub CLI를 통해 앱 Git과 Linux Git을 연결합니다. GitHub는 선택 기능입니다.
 
-dev57은 GitHub 계정 연결과 Linux Git 인증 연동, 작업 중 새 프로젝트 추가, 로그인 코드 복사, APK 이름 개선을 제공합니다. 개발 환경 상태 색상·진행 표시, Git 설치, 드롭다운과 버튼 여백을 개선하고 기본 템플릿을 Kotlin · Compose로 변경했습니다. [자세한 사용법](docs/MANUAL.ko.md)을 확인하십시오.
+dev59은 GitHub 계정 연결과 Linux Git 인증 연동, 작업 중 새 프로젝트 추가, 로그인 코드 복사, APK 이름 개선을 제공합니다. 개발 환경 상태 색상·진행 표시, Git 설치, 드롭다운과 버튼 여백을 개선하고 기본 템플릿을 Kotlin · Compose로 변경했습니다. [자세한 사용법](docs/MANUAL.ko.md)을 확인하십시오.
 
 ## 소개
 
