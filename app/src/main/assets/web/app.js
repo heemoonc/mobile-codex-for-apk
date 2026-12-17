@@ -329,6 +329,16 @@
   const generalFolderAvailable = (workspace = state.workspace) => !workspace?.selected && (workspace?.hasLocalFolder === true || workspace?.available === true);
   const workspaceFilesAvailable = (workspace = state.workspace) => workspace?.selected ? workspace.available !== false : generalFolderAvailable(workspace);
   const workspaceFolderLabel = (workspace = state.workspace) => workspace?.selected ? (workspace.name || t('작업 폴더 선택')) : (workspace.name || 'Codex');
+  const manualModelMemory = new Map();
+  function manualModelIds() {
+    const key = 'manual-models:' + accountScope(state.account);
+    if (manualModelMemory.has(key)) return manualModelMemory.get(key);
+    try { const ids=JSON.parse(localStorage.getItem(key)||'[]'); return Array.isArray(ids)?ids.filter(id=>typeof id==='string'):[]; } catch { return []; }
+  }
+  function rememberManualModel(id) {
+    const key='manual-models:'+accountScope(state.account), ids=[...new Set([...manualModelIds(),id])].slice(-50);
+    manualModelMemory.set(key,ids); try { localStorage.setItem(key,JSON.stringify(ids)); } catch {}
+  }
   function fastTier() {
     const selected = $('model').value;
     const model = selected ? state.models.find(m => (m.model || m.id) === selected) : state.models.find(m => m.isDefault);
@@ -403,8 +413,8 @@
     $('approval-mode').title = t('Codex 승인 방식') + ': ' + approval;
     $('approval-mode').setAttribute('aria-label', t('Codex 승인 방식'));
     $('permission-help').textContent = state.busy ? t('작업이 끝나면 권한을 변경할 수 있습니다.') : ({'read-only':t('파일을 읽고 검토합니다.'), 'workspace-write':t('선택한 프로젝트의 파일을 수정할 수 있습니다.'), 'danger-full-access':t('앱에 허용된 기기 파일과 명령에 접근할 수 있습니다.')}[$('permissions').value] || '');
-    const current = state.models.find(m => (m.model || m.id) === $('model').value) || state.models.find(m => m.isDefault);
-    $('model-help').textContent = current?.description || (current ? t('연결된 계정에서 사용할 수 있는 모델입니다.') : t('모델 목록을 새로고침해 주세요.'));
+    const current = state.models.find(m => (m.model || m.id) === $('model').value);
+    $('model-help').textContent = manualModelIds().includes($('model').value) && !current ? t('직접 지정한 모델입니다. 사용 가능 여부는 서버에서 확인합니다.') : current?.description || (current ? t('연결된 계정에서 사용할 수 있는 모델입니다.') : t('모델 목록을 새로고침해 주세요.'));
     syncReasoningPicker();
   }
   function positionModelPicker() {
@@ -2398,7 +2408,7 @@
     if (state.workspace?.selected && state.workspace.available === false) { toast(t('먼저 로컬 폴더를 연결해 주세요.')); return; }
     const value = $('prompt').value, text = value.trim();
     if ((!text && !draftContext.attachments.length) || sending || voiceStarting || voiceActive) return;
-    if (!state.models.some(m => (m.model || m.id) === $('model').value)) { toast(t('모델 목록을 새로고침해 주세요.')); return; }
+    if (!state.models.some(m => (m.model || m.id) === $('model').value) && !manualModelIds().includes($('model').value)) { toast(t('모델 목록을 새로고침해 주세요.')); return; }
     const steer = !!state.busy && !!state.turnId, expectedTurnId = state.turnId || '', expectedThreadId = state.threadId || '', workspaceKey = state.workspace?.key || '';
     const submitted = {value, context:JSON.parse(JSON.stringify(draftContext)), consultAccount:draftConsultAccount, scopes:new Set([draftScope])}; sending = submitted;
     closeComposerAddMenu(false);
@@ -2459,6 +2469,17 @@
     $('composer-options').setAttribute('aria-expanded', 'true');
     updateComposerExpansion(); sizeModelPicker(); $('model-picker-model').focus({preventScroll:true});
     refreshPickerModels();
+  });
+  on('model-manual', async () => {
+    close('model-picker'); const scope=accountScope(state.account), expectedDraft=draftScope;
+    const value=await input(t('모델 ID 직접 입력'),t('예: gpt-6.3-astra. 계정·런타임 지원 여부는 서버 응답으로 확인합니다.'),'gpt-6.3-astra');
+    if(value===null)return;const id=value.trim();
+    if(!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(id)||id.startsWith('chatgpt-web:'))throw Error(t('모델 ID 형식을 확인하십시오.'));
+    if(scope!==accountScope(state.account)||expectedDraft!==draftScope)throw Error(t('계정 또는 대화가 바뀌었습니다. 다시 선택하십시오.'));
+    rememberManualModel(id);
+    if(![...$('model').options].some(o=>o.value===id))$('model').add(new Option(id+' · '+t('직접 지정 · 서버 확인 필요'),id));
+    $('model').value=id;draftOptions.fastMode=false;$('model').dispatchEvent(new Event('change'));
+    toast(t('직접 지정한 모델입니다. 사용 가능 여부는 서버에서 확인합니다.'));
   });
   on('model-picker-model', () => { showModelPanel(true); refreshPickerModels(); });
   on('model-picker-back', () => showModelPanel(false));

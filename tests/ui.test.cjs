@@ -1903,3 +1903,19 @@ test('sign-in has an explicit copy button enabled only when its device code is r
  release({userCode:'ABCD-EFGH',verificationUrl:'https://auth.openai.com/deviceauth',loginId:'fixture'});await tick();assert.equal(copy.disabled,false);copy.click();await tick();
  assert.deepEqual(calls.find(c=>c.action==='ui.copyCode').args,{code:'ABCD-EFGH'});assert.match(d.getElementById('toast').textContent,/복사했습니다/);
 });
+
+test('manual model ID sends the exact requested model without inventing reasoning or Fast support',async()=>{
+ const {w,calls}=setup({}, {mobile:true});await tick();const d=w.document;
+ d.getElementById('composer-options').click();await tick();d.getElementById('model-manual').click();await tick();
+ d.getElementById('input-value').value='gpt-6.3-astra';d.getElementById('input-confirm').click();await tick();
+ assert.equal(d.getElementById('model').value,'gpt-6.3-astra');
+ assert.equal(d.getElementById('effort').value,'');assert.equal(d.getElementById('fast-mode').disabled,true);
+ d.getElementById('prompt').value='Use this exact model';d.getElementById('composer').dispatchEvent(new w.Event('submit',{cancelable:true}));await tick();
+ const request=calls.find(c=>c.action==='chat.send');assert.equal(request.args.model,'gpt-6.3-astra');assert.equal(request.args.fastMode,false);
+});
+test('manual model selection cancels cleanly and refuses malformed or stale account input',async()=>{
+ const {w,calls,snapshot}=setup({}, {mobile:true});await tick();const d=w.document;
+ d.getElementById('model-manual').click();await tick();d.getElementById('input-dialog').close();await tick();assert.equal(d.getElementById('model').value,'fixture-model');
+ d.getElementById('model-manual').click();await tick();d.getElementById('input-value').value='bad model\nsecret';d.getElementById('input-confirm').click();await tick();assert.equal(d.getElementById('model').value,'fixture-model');
+ d.getElementById('model-manual').click();await tick();w.mobileCodexEvent('state',{...snapshot,account:{type:'chatgpt',email:'other@example.test'}});d.getElementById('input-value').value='gpt-6.3-astra';d.getElementById('input-confirm').click();await tick();assert.notEqual(d.getElementById('model').value,'gpt-6.3-astra');assert.equal(calls.some(c=>c.action==='chat.send'),false);
+});

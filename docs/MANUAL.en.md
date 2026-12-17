@@ -139,3 +139,7 @@ New conversations expose project registration and verified APK export tools. Old
 The completion card distinguishes source availability, project registration, current conversation linkage and verified APK delivery. Export reads the saved file back to verify size and SHA-256; installation and device execution are separate checks.
 
 Ordinary source ZIPs and app backup ZIPs are supported. Limits: 100 MiB archive, 200 MiB extracted, 50 MiB per file, 10,000 entries. Known credential files and signing-key extensions are excluded; embedded secrets still require review. Archives exclude Git history and are not full environment backups. Git diagnostics show configuration, not verified account authentication.
+
+## Manual model selection · dev60
+
+Use **Enter model ID** in the model picker to select an exact ID such as `gpt-6.3-astra`. Account and runtime support for models absent from the catalog is not guaranteed; the server response determines availability. Rejected requests never silently switch to another model. Reasoning and Fast controls require catalog support metadata.
