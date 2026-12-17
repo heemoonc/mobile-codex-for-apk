@@ -160,6 +160,9 @@ public final class Engine {
     private final PersonalInstructions instructions;
     private final DevTools devTools;
     private final LinuxRuntime linux;
+    private final LinuxCodexRuntime linuxCodex;
+    private boolean linuxCodexActive;
+    private File activeLinuxRelease;
     private AgentBridge agentBridge;
     private final java.util.concurrent.atomic.AtomicInteger agentRequests = new java.util.concurrent.atomic.AtomicInteger();
     /** Tool permission keyed by a unique agent turn, never shared between participants. */
@@ -214,6 +217,7 @@ public final class Engine {
         instructions = new PersonalInstructions(codexHome);
         devTools = new DevTools(context);
         linux = new LinuxRuntime(context, devTools, this::linuxChanged);
+        linuxCodex = new LinuxCodexRuntime(context.getFilesDir(), new File(context.getApplicationInfo().nativeLibraryDir == null ? "/missing-native" : context.getApplicationInfo().nativeLibraryDir), () -> linux.status().optBoolean("enabled"));
         changes = new ChangeReview(new File(context.getFilesDir(), "change-backups"), this::git);
         workDir = new File(context.getFilesDir(), "workspace"); workDir.mkdirs();
         stateFile = new File(context.getFilesDir(), "sessions.json");
@@ -231,7 +235,19 @@ public final class Engine {
         event(name,data);
         if (name.equals("terminal.state") && !data.optBoolean("running") && !io.isShutdown()) io.execute(this::stopServiceIfIdle);
     }
+    private boolean canSwitchCodexRuntime() {
+        return !loginInProgress && !busy && canInstallUpdate() && pendingApproval == null && pendingConsultation == null;
+    }
+    private void linuxCodexUpdated() {
+        if (io.isShutdown()) return;
+        io.execute(() -> {
+            if (!ready || !canSwitchCodexRuntime()) return;
+            try { start(); } catch (Exception e) { status = t("Codex 연결을 다시 확인해 주세요."); publish(); }
+        });
+    }
     public void attach(Ui ui) {
+        linuxCodex.onUpdated(this::linuxCodexUpdated);
+        linuxCodex.check();
         this.ui = ui;
         io.execute(() -> {
             if (this.ui == ui) promoteWidgetRuntime();
@@ -1203,6 +1219,8 @@ public final class Engine {
                 if (restoreConversation) restoreConversation();
                 return;
             }
+            File preferredRelease = linuxCodex.selected();
+            if (ready && !java.util.Objects.equals(activeLinuxRelease, preferredRelease) && canSwitchCodexRuntime()) stopCodex();
             if (ready && process != null && process.isAlive() && rpc != null && !rpc.isClosed()) {
                 if (restoreConversation) retryPendingDeletions();
                 publish();
@@ -1240,6 +1258,18 @@ public final class Engine {
             if (retiredProBridgeConfigured(config)) builder.command().addAll(List.of("-c", "mcp_servers.mobile_codex_pro.enabled=false"));
             linux.configureEnvironment(builder.environment());
             builder.environment().put("CODEX_SELF_EXE", binary.getAbsolutePath());
+            linuxCodex.check();
+            File linuxRelease = linuxCodex.selected();
+            activeLinuxRelease = linuxRelease;
+            linuxCodexActive = linuxRelease != null;
+            if (linuxCodexActive) {
+                builder = linuxCodex.server(linuxRelease, processHome, builder.directory(),
+                    new ArrayList<>(builder.command().subList(1, builder.command().size())),
+                    new File(context.getFilesDir(), "android-projects"),
+                    new File(context.getFilesDir(), "workspace"),
+                    new File(context.getFilesDir(), "images"),
+                    new File(context.getFilesDir(), "attachments"));
+            }
             diagnostic.stage("service_start");
             if (foregroundRuntime) context.startForegroundService(new Intent(context, EngineService.class));
             diagnostic.stage("before_spawn");
@@ -1513,7 +1543,7 @@ public final class Engine {
             + (documents.directDirectory() != null) + ". The exact model requested for this thread is "
             + (model == null || model.isBlank() ? "not available from the runtime" : model)
             + ". When the user asks which model you are, report that exact requested model id."
-            + dev.mobilecodex.app.core.ForkAppInstructions.TEXT + linuxInstructions(linux.status()) + ChatIconInstructions.forEnabled(chatIconsEnabled);
+            + dev.mobilecodex.app.core.ForkAppInstructions.TEXT + (linuxCodexActive ? " Commands already execute inside Arch Linux ARM64. Use Linux commands directly; do not nest mc-linux. Project paths are mounted at their original absolute paths. Preserve the requested approval and sandbox policies. PRoot does not provide a security sandbox. Model inference remains online." : linuxInstructions(linux.status())) + ChatIconInstructions.forEnabled(chatIconsEnabled);
     }
     static String linuxInstructions(JSONObject state) {
         if (!state.optBoolean("installed") || !state.optBoolean("enabled"))
